@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tasklens
+      POSTGRES_USER: tasklens
+      POSTGRES_PASSWORD: tasklens
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasklens -d tasklens"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://tasklens:tasklens@postgres:5432/tasklens?schema=public
+      NEXTAUTH_URL: http://localhost:${APP_PORT:-3000}
+      NEXTAUTH_SECRET: docker-compose-development-secret
+      DEMO_LOGIN_ENABLED: "true"
+      DEMO_USER_EMAIL: alex.rivera@tasklens.dev
+      GITHUB_ID: ""
+      GITHUB_SECRET: ""
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    command: sh -c "npm run db:push && npm run db:seed && npm start"
+
+volumes:
+  postgres-data:

@@ -1,0 +1,297 @@
+scalar DateTime
+scalar JSON
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+  CANCELED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ActivityEventType {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_ASSIGNED
+  TASK_STATUS_CHANGED
+  TASK_COMMENTED
+  TASK_DELETED
+  PROJECT_CREATED
+  PROJECT_UPDATED
+  PROJECT_ARCHIVED
+  COMMENT_UPDATED
+  COMMENT_DELETED
+  MEMBER_INVITED
+  MEMBER_ROLE_UPDATED
+  TEAM_CREATED
+}
+
+type User {
+  id: ID!
+  name: String
+  email: String
+  image: String
+  memberships: [Membership!]!
+}
+
+type Team {
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  memberships: [Membership!]!
+  projects: [Project!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type Membership {
+  id: ID!
+  role: Role!
+  user: User!
+  team: Team!
+  createdAt: DateTime!
+}
+
+type Invitation {
+  id: ID!
+  email: String!
+  role: Role!
+  token: String!
+  expiresAt: DateTime!
+  createdAt: DateTime!
+}
+
+type Project {
+  id: ID!
+  teamId: ID!
+  name: String!
+  key: String!
+  description: String
+  color: String!
+  archivedAt: DateTime
+  team: Team!
+  tasks: [Task!]!
+  labels: [Label!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type Task {
+  id: ID!
+  projectId: ID!
+  title: String!
+  description: String
+  status: TaskStatus!
+  priority: Priority!
+  assignee: User
+  reporter: User!
+  dueDate: DateTime
+  labels: [Label!]!
+  comments: [Comment!]!
+  statusHistory: [TaskStatusHistory!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type Comment {
+  id: ID!
+  body: String!
+  deletedAt: DateTime
+  author: User!
+  task: Task!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type ActivityEvent {
+  id: ID!
+  type: ActivityEventType!
+  message: String!
+  metadata: JSON
+  user: User!
+  project: Project
+  task: Task
+  createdAt: DateTime!
+}
+
+type TaskStatusHistory {
+  id: ID!
+  fromStatus: TaskStatus
+  toStatus: TaskStatus!
+  changedBy: User!
+  createdAt: DateTime!
+}
+
+type Label {
+  id: ID!
+  name: String!
+  color: String!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type TaskConnection {
+  items: [Task!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type ActivityConnection {
+  items: [ActivityEvent!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+type WorkloadByAssignee {
+  assigneeId: ID
+  assigneeName: String!
+  openTaskCount: Int!
+}
+
+type StatusTrendPoint {
+  date: String!
+  backlog: Int!
+  todo: Int!
+  inProgress: Int!
+  review: Int!
+  done: Int!
+  canceled: Int!
+}
+
+type PriorityDistributionPoint {
+  priority: Priority!
+  count: Int!
+}
+
+type TaskAnalytics {
+  completionRate: Float!
+  overdueCount: Int!
+  openTaskCount: Int!
+  cycleTimeDays: Float!
+  workloadByAssignee: [WorkloadByAssignee!]!
+  statusTrend: [StatusTrendPoint!]!
+  priorityDistribution: [PriorityDistributionPoint!]!
+}
+
+input PaginationInput {
+  cursor: ID
+  take: Int = 20
+}
+
+input TaskFilterInput {
+  status: [TaskStatus!]
+  assigneeId: ID
+  priority: [Priority!]
+  search: String
+  due: DueDateFilter
+}
+
+enum DueDateFilter {
+  OVERDUE
+  DUE_SOON
+  NO_DUE_DATE
+}
+
+input CreateTeamInput {
+  name: String!
+  slug: String!
+  description: String
+}
+
+input InviteMemberInput {
+  teamId: ID!
+  email: String!
+  role: Role!
+}
+
+input UpdateMemberRoleInput {
+  membershipId: ID!
+  role: Role!
+}
+
+input CreateProjectInput {
+  teamId: ID!
+  name: String!
+  key: String!
+  description: String
+  color: String
+}
+
+input UpdateProjectInput {
+  id: ID!
+  name: String
+  description: String
+  color: String
+}
+
+input CreateTaskInput {
+  projectId: ID!
+  title: String!
+  description: String
+  priority: Priority = MEDIUM
+  assigneeId: ID
+  dueDate: DateTime
+  labelIds: [ID!]
+}
+
+input UpdateTaskInput {
+  id: ID!
+  title: String
+  description: String
+  priority: Priority
+  dueDate: DateTime
+  labelIds: [ID!]
+}
+
+type Query {
+  me: User!
+  teams: [Team!]!
+  team(id: ID!): Team!
+  projects(teamId: ID!): [Project!]!
+  project(id: ID!): Project!
+  tasks(projectId: ID!, filter: TaskFilterInput, pagination: PaginationInput): TaskConnection!
+  task(id: ID!): Task!
+  activityFeed(teamId: ID!, pagination: PaginationInput): ActivityConnection!
+  taskAnalytics(projectId: ID!, range: Int = 14): TaskAnalytics!
+}
+
+type Mutation {
+  createTeam(input: CreateTeamInput!): Team!
+  inviteMember(input: InviteMemberInput!): Invitation!
+  updateMemberRole(input: UpdateMemberRoleInput!): Membership!
+  createProject(input: CreateProjectInput!): Project!
+  updateProject(input: UpdateProjectInput!): Project!
+  archiveProject(id: ID!): Project!
+  createTask(input: CreateTaskInput!): Task!
+  updateTask(input: UpdateTaskInput!): Task!
+  updateTaskStatus(id: ID!, status: TaskStatus!): Task!
+  assignTask(id: ID!, assigneeId: ID): Task!
+  addComment(taskId: ID!, body: String!): Comment!
+  updateComment(id: ID!, body: String!): Comment!
+  deleteComment(id: ID!): Comment!
+}
+
+type Subscription {
+  taskChanged(projectId: ID!): Task!
+  commentAdded(taskId: ID!): Comment!
+  activityCreated(teamId: ID!): ActivityEvent!
+}
